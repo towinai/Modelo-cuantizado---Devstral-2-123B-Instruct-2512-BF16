@@ -1,0 +1,42 @@
+# Proceso de Conversión a BF16
+
+## 1. Objetivo
+Convertir el modelo **Devstral-2-123B-Instruct-2512** (originalmente en FP8_E4M3) a **BF16**, manteniendo la integridad de los pesos y garantizando la ausencia de valores no finitos (NaN/Inf).
+
+## 2. Metodología
+### 2.1. Fórmula de Conversión
+Para cada peso en FP8_E4M3, se aplicó la fórmula:
+W_bf16 = W_fp8 × weight_scale_inv
+
+donde:
+- `W_fp8` es el tensor en FP8_E4M3.
+- `weight_scale_inv` es la escala asociada (escalar, por tensor).
+
+### 2.2. Proceso
+1. **Verificación de la fuente**: Se comprobó que los shards FP8 coincidían con los hashes oficiales de Hugging Face (revisión `9e1ea36`).
+2. **Conversión shard a shard**: Cada shard se procesó de forma independiente para evitar problemas de memoria.
+3. **Validación de integridad**:
+   - **Estructural**: Se verificó que el índice del modelo coincidía con los shards generados.
+   - **Numérica**: Se compararon los pesos convertidos con una referencia en fp32 para una capa (error relativo máximo: **0.27%**).
+   - **NaN/Inf**: Se escanearon todos los pesos convertidos (616 tensores) para detectar valores no finitos. **Resultado: 0 NaN, 0 Inf**.
+4. **Generación de hashes SHA256**: Se calculó el hash de cada shard BF16 para garantizar su integridad futura.
+
+## 3. Resultados
+| Métrica | Valor |
+|---------|-------|
+| Shards convertidos | 27/27 |
+| Pesos FP8 convertidos | 616 |
+| Tensores copiados sin cambio | 179 |
+| Escalas descartadas | 1232 (616 × 2) |
+| NaN/Inf detectados | 0 |
+| Error relativo máximo (prueba funcional) | 0.27% |
+| Tamaño total | ~250 GB |
+
+## 4. Pruebas Adicionales
+- **Prueba de generación**: Se verificó que el modelo podía generar texto coherente con un prompt simple (ej: `"La capital de Francia es"` → `" París"`).
+- **Prueba de consistencia**: Se comparó la salida de una capa convertida con la referencia en fp32 (ver `verification_script.py`).
+
+## 5. Limitaciones
+- El modelo **no ha sido desplegado en producción** por los autores.
+- Se recomienda validar el modelo en el entorno de destino antes de su uso en aplicaciones críticas.
+- El modelo requiere **~250 GB de espacio en disco** y hardware compatible con BF16.
